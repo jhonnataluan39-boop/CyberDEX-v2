@@ -27,41 +27,74 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Extract cyberDEX ZIP
+        shell: bash
+        run: |
+          set -e
+
+          ZIP="cyberDEX-v2-wifi-usb-fullscreen.zip"
+
+          if [ ! -f "$ZIP" ]; then
+            echo "ERROR: $ZIP not found!"
+            ls -la
+            exit 1
+          fi
+
+          mkdir -p source
+          unzip -o "$ZIP" -d source
+
+          echo "Project extracted successfully!"
+          find source -maxdepth 4 -type f | sort
+
       - name: Locate Gradle project
         id: locate
         shell: bash
         run: |
           set -e
 
-          SETTINGS=$(find . -type f \
+          SETTINGS=$(find source -type f \
             \( -name settings.gradle -o -name settings.gradle.kts \) \
-            -not -path './.git/*' | head -n 1)
+            | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
-            echo "Gradle project not found!"
-            find . -maxdepth 4 -type f | sort
+            echo "ERROR: settings.gradle not found!"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
 
+          if [ ! -f "$PROJECT_DIR/build.gradle" ]; then
+            echo "ERROR: build.gradle not found!"
+            exit 1
+          fi
+
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "Project found: $PROJECT_DIR"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 35
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.7'
 
-      - name: Build APK
+      - name: Build cyberDEX APK
         run: |
           cd "${{ steps.locate.outputs.project_dir }}"
           gradle --no-daemon assembleDebug
 
-      - name: Upload APK
+      - name: Upload cyberDEX APK
         uses: actions/upload-artifact@v4
         with:
-          name: cyberDEX-debug-apk
-          path: ${{ steps.locate.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
+          name: cyberDEX-v2-debug-apk
+          path: source/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
