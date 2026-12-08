@@ -17,6 +17,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,7 +31,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract cyberDEX ZIP
+      - name: Extract cyberDEX
         shell: bash
         run: |
           set -e
@@ -35,16 +39,13 @@ jobs:
           ZIP="cyberDEX-v2-wifi-usb-fullscreen.zip"
 
           if [ ! -f "$ZIP" ]; then
-            echo "ERROR: $ZIP not found!"
+            echo "ZIP não encontrado!"
             ls -la
             exit 1
           fi
 
           mkdir -p source
           unzip -o "$ZIP" -d source
-
-          echo "Project extracted successfully!"
-          find source -maxdepth 4 -type f | sort
 
       - name: Locate Gradle project
         id: locate
@@ -57,41 +58,39 @@ jobs:
             | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle not found!"
+            echo "settings.gradle não encontrado!"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
 
-          if [ ! -f "$PROJECT_DIR/build.gradle" ]; then
-            echo "ERROR: build.gradle not found!"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Projeto encontrado: $PROJECT_DIR"
+
+      - name: Check Android SDK
+        run: |
+          echo "Android SDK: $ANDROID_HOME"
+
+          if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then
+            echo "Android SDK 35 não está instalado."
+            echo "Plataformas disponíveis:"
+            ls -la "$ANDROID_HOME/platforms" || true
             exit 1
           fi
 
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Project found: $PROJECT_DIR"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK 35
-        run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager --install \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+          echo "Android SDK 35 encontrado!"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Build cyberDEX APK
+      - name: Build cyberDEX
         run: |
           cd "${{ steps.locate.outputs.project_dir }}"
           gradle --no-daemon assembleDebug
 
-      - name: Upload cyberDEX APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: cyberDEX-v2-debug-apk
